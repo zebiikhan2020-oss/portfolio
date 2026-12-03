@@ -35,18 +35,49 @@ const codeParts = [
 export default function Hero() {
   const [typingStep, setTypingStep] = useState(0);
   const [isVisible, setIsVisible] = useState(false);
+  const [audioUnlocked, setAudioUnlocked] = useState(false);
 
   const sectionRef = useRef(null);
-  const audioContextRef = useRef(null);
-  const soundEnabledRef = useRef(false);
-  const lastPlayedStepRef = useRef(0);
+  const audioRef = useRef(null);
 
   const codeLength = codeParts.reduce(
     (total, part) => total + part.text.length,
     0
   );
 
-  // Detect whether Home section is visible
+  // Create real keyboard audio
+  useEffect(() => {
+    const audio = new Audio("/sounds/typing.mp3");
+
+    audio.loop = true;
+    audio.volume = 0.16;
+    audio.preload = "auto";
+
+    audioRef.current = audio;
+
+    return () => {
+      audio.pause();
+      audio.currentTime = 0;
+      audioRef.current = null;
+    };
+  }, []);
+
+  // Enable audio after first user interaction
+  useEffect(() => {
+    const enableAudio = () => {
+      setAudioUnlocked(true);
+    };
+
+    window.addEventListener("pointerdown", enableAudio);
+    window.addEventListener("keydown", enableAudio);
+
+    return () => {
+      window.removeEventListener("pointerdown", enableAudio);
+      window.removeEventListener("keydown", enableAudio);
+    };
+  }, []);
+
+  // Detect Home section visibility
   useEffect(() => {
     const section = sectionRef.current;
 
@@ -55,13 +86,13 @@ export default function Hero() {
     const observer = new IntersectionObserver(
       ([entry]) => {
         const visible =
-          entry.isIntersecting && entry.intersectionRatio >= 0.35;
+          entry.isIntersecting &&
+          entry.intersectionRatio >= 0.35;
 
         setIsVisible(visible);
 
         if (!visible) {
           setTypingStep(0);
-          lastPlayedStepRef.current = 0;
         }
       },
       {
@@ -74,7 +105,7 @@ export default function Hero() {
     return () => observer.disconnect();
   }, []);
 
-  // Start typing only while Home section is visible
+  // Start typing only when Home is visible
   useEffect(() => {
     if (!isVisible) return;
 
@@ -87,84 +118,32 @@ export default function Hero() {
     return () => clearInterval(interval);
   }, [isVisible, codeLength]);
 
-  // Enable sound after the first user interaction
+  // Play real keyboard recording only during typing
   useEffect(() => {
-    const enableAudio = () => {
-      if (soundEnabledRef.current) return;
+    const audio = audioRef.current;
 
-      const AudioContextClass =
-        window.AudioContext || window.webkitAudioContext;
+    if (!audio) return;
 
-      if (!AudioContextClass) return;
+    const shouldPlay =
+      isVisible &&
+      audioUnlocked &&
+      typingStep > 0 &&
+      typingStep <= codeLength;
 
-      if (!audioContextRef.current) {
-        audioContextRef.current = new AudioContextClass();
+    if (shouldPlay) {
+      audio.play().catch(() => {});
+    } else {
+      audio.pause();
+
+      if (audio.currentTime > 0) {
+        audio.currentTime = 0;
       }
-
-      audioContextRef.current
-        .resume()
-        .then(() => {
-          soundEnabledRef.current = true;
-        })
-        .catch(() => {});
-    };
-
-    window.addEventListener("pointerdown", enableAudio);
-    window.addEventListener("keydown", enableAudio);
+    }
 
     return () => {
-      window.removeEventListener("pointerdown", enableAudio);
-      window.removeEventListener("keydown", enableAudio);
-
-      if (audioContextRef.current) {
-        audioContextRef.current.close();
-        audioContextRef.current = null;
-      }
+      audio.pause();
     };
-  }, []);
-
-  // Play a small typing sound for every new character
-  useEffect(() => {
-    if (!isVisible || !soundEnabledRef.current) return;
-
-    if (typingStep === 0) {
-      lastPlayedStepRef.current = 0;
-      return;
-    }
-
-    if (typingStep <= codeLength) {
-      if (typingStep > lastPlayedStepRef.current) {
-        lastPlayedStepRef.current = typingStep;
-
-        const audioContext = audioContextRef.current;
-
-        if (!audioContext || audioContext.state !== "running") return;
-
-        const oscillator = audioContext.createOscillator();
-        const gainNode = audioContext.createGain();
-
-        oscillator.type = "square";
-        oscillator.frequency.value =
-          650 + Math.random() * 250;
-
-        gainNode.gain.setValueAtTime(
-          0.035,
-          audioContext.currentTime
-        );
-
-        gainNode.gain.exponentialRampToValueAtTime(
-          0.001,
-          audioContext.currentTime + 0.025
-        );
-
-        oscillator.connect(gainNode);
-        gainNode.connect(audioContext.destination);
-
-        oscillator.start();
-        oscillator.stop(audioContext.currentTime + 0.025);
-      }
-    }
-  }, [typingStep, isVisible, codeLength]);
+  }, [isVisible, audioUnlocked, typingStep, codeLength]);
 
   const typedCount = Math.min(typingStep, codeLength);
 
@@ -208,7 +187,9 @@ export default function Hero() {
 
           <h2 className="mt-4 max-w-xl text-xl font-semibold leading-snug text-gray-200 sm:text-2xl lg:text-3xl">
             Building Modern Web Applications
-            <span className="text-blue-400"> That Make an Impact.</span>
+            <span className="text-blue-400">
+              {" "}That Make an Impact.
+            </span>
           </h2>
 
           <p className="mt-4 max-w-xl text-sm leading-7 text-gray-400 sm:text-base sm:leading-7">
@@ -251,6 +232,7 @@ export default function Hero() {
 
           {/* Technologies */}
           <div className="mt-8">
+
             <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-gray-500 sm:text-xs">
               Technologies I Work With
             </p>
@@ -265,6 +247,7 @@ export default function Hero() {
                 </span>
               ))}
             </div>
+
           </div>
         </div>
 
@@ -277,6 +260,7 @@ export default function Hero() {
 
             {/* Window Header */}
             <div className="flex items-center justify-between border-b border-gray-800 px-4 py-3">
+
               <div className="flex gap-1.5">
                 <span className="h-2.5 w-2.5 rounded-full bg-red-400" />
                 <span className="h-2.5 w-2.5 rounded-full bg-yellow-400" />
@@ -290,6 +274,7 @@ export default function Hero() {
               <span className="text-[11px] text-blue-400">
                 JS
               </span>
+
             </div>
 
             {/* Animated Code Visual */}
@@ -306,7 +291,10 @@ export default function Hero() {
                     remaining -= part.text.length;
 
                     return (
-                      <span key={index} className={part.className}>
+                      <span
+                        key={index}
+                        className={part.className}
+                      >
                         {visibleText}
                       </span>
                     );
@@ -318,6 +306,7 @@ export default function Hero() {
 
               {/* Development Mindset */}
               <div className="rounded-lg border border-gray-800 bg-[#080E19] p-3">
+
                 <p className="mb-2 text-[11px] text-gray-500">
                   // Development mindset
                 </p>
@@ -329,6 +318,7 @@ export default function Hero() {
                 <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-gray-800">
                   <div className="h-full w-3/4 rounded-full bg-gradient-to-r from-blue-600 to-cyan-400" />
                 </div>
+
               </div>
 
               {/* Skills Tags */}
@@ -348,12 +338,15 @@ export default function Hero() {
 
           {/* Floating Label */}
           <div className="absolute -bottom-5 -left-2 rounded-lg border border-gray-700 bg-[#111C2E] px-4 py-2.5 shadow-xl sm:-left-6">
+
             <p className="text-[11px] text-gray-400">
               Turning ideas into
             </p>
+
             <p className="mt-0.5 text-xs font-bold text-white sm:text-sm">
               Digital Solutions.
             </p>
+
           </div>
 
         </div>
