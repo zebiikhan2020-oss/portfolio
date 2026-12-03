@@ -39,6 +39,7 @@ export default function Hero() {
 
   const sectionRef = useRef(null);
   const audioRef = useRef(null);
+  const isTypingRef = useRef(false);
 
   const codeLength = codeParts.reduce(
     (total, part) => total + part.text.length,
@@ -118,7 +119,7 @@ export default function Hero() {
     return () => clearInterval(interval);
   }, [isVisible, codeLength]);
 
-  // Play real keyboard recording only during typing
+  // Play audio only during the actual typing phase
   useEffect(() => {
     const audio = audioRef.current;
 
@@ -130,20 +131,29 @@ export default function Hero() {
       typingStep > 0 &&
       typingStep <= codeLength;
 
-    if (shouldPlay) {
-      audio.play().catch(() => {});
-    } else {
-      audio.pause();
-
-      if (audio.currentTime > 0) {
-        audio.currentTime = 0;
-      }
+    // Avoid restarting audio on every character
+    if (shouldPlay && !isTypingRef.current) {
+      isTypingRef.current = true;
+      audio.play().catch(() => {
+        isTypingRef.current = false;
+      });
     }
 
-    return () => {
+    // Stop audio during pauses or when Home is not visible
+    if (!shouldPlay && isTypingRef.current) {
+      isTypingRef.current = false;
       audio.pause();
-    };
+      audio.currentTime = 0;
+    }
+
   }, [isVisible, audioUnlocked, typingStep, codeLength]);
+
+  // Reset audio state when component is unmounted
+  useEffect(() => {
+    return () => {
+      isTypingRef.current = false;
+    };
+  }, []);
 
   const typedCount = Math.min(typingStep, codeLength);
 
